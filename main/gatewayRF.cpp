@@ -30,6 +30,7 @@
 #ifdef ZgatewayRF
 #  include "TheengsCommon.h"
 #  include "config_RF.h"
+#  include "rf/rfConvert.h"
 
 #  ifdef ZradioCC1101
 #    include <ELECHOUSE_CC1101_SRC_DRV.h>
@@ -43,80 +44,6 @@ void enableActiveReceiver();
 
 RCSwitch mySwitch = RCSwitch();
 
-/**
- * @brief Converts a binary string to a tristate string.
- *
- * This function takes a binary string as input and converts it to a tristate string.
- * The tristate string is composed of '0', '1', and 'F' characters, where:
- * - '0' represents "00" in the binary string
- * - '1' represents "11" in the binary string
- * - 'F' represents "01" in the binary string
- *
- * If the input binary string contains any other combination, the function returns "-".
- *
- * @note CONVERSION function from https://github.com/sui77/rc-switch/tree/master/examples/ReceiveDemo_Advanced
- *
- * @param bin The input binary string.
- * @return A pointer to the tristate string.
- */
-static const char* bin2tristate(const char* bin) {
-  static char returnValue[50];
-  int pos = 0;
-  int pos2 = 0;
-  while (bin[pos] != '\0' && bin[pos + 1] != '\0') {
-    if (bin[pos] == '0' && bin[pos + 1] == '0') {
-      returnValue[pos2] = '0';
-    } else if (bin[pos] == '1' && bin[pos + 1] == '1') {
-      returnValue[pos2] = '1';
-    } else if (bin[pos] == '0' && bin[pos + 1] == '1') {
-      returnValue[pos2] = 'F';
-    } else {
-      return "-";
-    }
-    pos = pos + 2;
-    pos2++;
-  }
-  returnValue[pos2] = '\0';
-  return returnValue;
-}
-
-/**
- * @brief Converts a decimal number to a binary string with zero fill.
- *
- * This function takes an unsigned long decimal number and converts it to a binary string
- * representation, ensuring that the resulting string is zero-padded to the specified bit length.
- *
- * @param Dec The decimal number to be converted.
- * @param bitLength The length of the resulting binary string, including leading zeros.
- * @return A pointer to a static character array containing the binary string representation.
- *
- * @note The returned string is stored in a static buffer, so it will be overwritten by subsequent
- * calls to this function. The buffer size is fixed at 64 characters.
- *
- * @note CONVERSION function from https://github.com/sui77/rc-switch/tree/master/examples/ReceiveDemo_Advanced
- *
- */
-static char* dec2binWzerofill(unsigned long Dec, unsigned int bitLength) {
-  static char bin[64];
-  unsigned int i = 0;
-
-  while (Dec > 0) {
-    bin[32 + i++] = ((Dec & 1) > 0) ? '1' : '0';
-    Dec = Dec >> 1;
-  }
-
-  for (unsigned int j = 0; j < bitLength; j++) {
-    if (j >= bitLength - i) {
-      bin[j] = bin[31 + i - (j - (bitLength - i))];
-    } else {
-      bin[j] = '0';
-    }
-  }
-  bin[bitLength] = '\0';
-
-  return bin;
-}
-
 #  if defined(ZmqttDiscovery) && defined(RF_on_HAS_as_DeviceTrigger)
 /**
  * @brief Announces RF signal data to Home Assistant via MQTT for device trigger configuration.
@@ -129,8 +56,11 @@ static char* dec2binWzerofill(unsigned long Dec, unsigned int bitLength) {
  * @param MQTTvalue The RF signal value to be published to MQTT.
  */
 void announceGatewayTriggerTypeToHASS(uint64_t MQTTvalue) {
-  char val[11];
-  sprintf(val, "%lu", MQTTvalue);
+  char val[21];
+  if (!rfCodeDecimal(MQTTvalue, val, sizeof(val))) {
+    THEENGS_LOG_ERROR(F("[RF] RF code does not fit discovery id" CR));
+    return;
+  }
   String iSignal = String(val);
 #    if valueAsATopic
   String discovery_topic = String(subjectRFtoMQTT) + "/" + iSignal;
